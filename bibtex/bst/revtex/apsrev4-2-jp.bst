@@ -8,35 +8,22 @@
  % version 1 of the License, or any later version.
  % ===============================================================
  %-------------------------------------------------------------------
- % This bibliography style file is intended for texts in ENGLISH
- % This is an author-year citation style bibliography. As such, it is
- % non-standard LaTeX, and requires a special package file to function properly.
- % Such a package is natbib.sty   by Patrick W. Daly
- % The form of the \bibitem entries is
- %   \bibitem[Jones et al.(1990)]{key}...
- %   \bibitem[Jones et al.(1990)Jones, Baker, and Smith]{key}...
- % The essential feature is that the label (the part in brackets) consists
- % of the author names, as they should appear in the citation, with the year
- % in parentheses following. There must be no space before the opening
- % parenthesis!
- % With natbib v5.3, a full list of authors may also follow the year.
- % In natbib.sty, it is possible to define the type of enclosures that is
- % really wanted (brackets or parentheses), but in either case, there must
- % be parentheses in the label.
- % The \cite command functions as follows:
- %   \citet{key} ==>>                Jones et al. (1990)
- %   \citet*{key} ==>>               Jones, Baker, and Smith (1990)
- %   \citep{key} ==>>                (Jones et al., 1990)
- %   \citep*{key} ==>>               (Jones, Baker, and Smith, 1990)
- %   \citep[chap. 2]{key} ==>>       (Jones et al., 1990, chap. 2)
- %   \citep[e.g.][]{key} ==>>        (e.g. Jones et al., 1990)
- %   \citep[e.g.][p. 32]{key} ==>>   (e.g. Jones et al., p. 32)
- %   \citeauthor{key} ==>>           Jones et al.
- %   \citeauthor*{key} ==>>          Jones, Baker, and Smith
- %   \citeyear{key} ==>>             1990
+ % apsrev4-2-jp.bst: apsrev4-2.bst with citation labels in the style of
+ % alpha.bst (jalpha.bst for Japanese names).  The \bibitem entries are
+ %   \bibitem [{Knu84}]{key}                single author: 3 letters + year
+ %   \bibitem [{JNP26}]{key}                2-4 authors: initials + year
+ %   \bibitem [{JNP{\etalchar{+}}25}]{key}  5 or more authors, or "others"
+ %   \bibitem [{Kit03a}]{key}               a, b, ... for duplicate labels
+ % If the first author's name contains kanji/kana, the label is the first
+ % two characters of that author's family name plus the year.
+ % The reference list is sorted by label, author, year and title, as in
+ % alpha.bst; the entries themselves keep the apsrev4-2 formatting.
+ % The standard LaTeX \cite prints [JNP26]; natbib, if loaded, uses these
+ % labels in place of numbers.
+ % Requires pBibTeX or upBibTeX (uses the built-in is.kanji.str$).
  %---------------------------------------------------------------------
 
-FUNCTION {id.bst} {"apsrev4-2.bst 2019-01-14 (MD) hand-edited version of apsrev4-1.bst"}
+FUNCTION {id.bst} {"apsrev4-2-jp.bst: apsrev4-2.bst 2019-01-14 (MD) with alpha-style labels"}
 ENTRY
 {
     address
@@ -2000,17 +1987,9 @@ FUNCTION {year.bibitem}
 FUNCTION {output.bibitem}
 {
   newline$
-  ""
-  label
-  * ")" *
-   make.full.names duplicate$ short.list =
-   { pop$ }{ * } if$
-   bracify
-  "[" swap$ * "]" *
+  "\bibitem [" label bracify * "]" *
   cite$ bracify "%" *
   *
-  "\bibitem "
-  swap$ *
   write$ newline$
   "  "
   duplicate$ bbl.open * write$ newline$
@@ -2068,7 +2047,6 @@ FUNCTION {format.date}
     }
     'skip$
   if$
-  extra.label *
   parenthesize
 }
 
@@ -3075,35 +3053,348 @@ FUNCTION {chop.word}
   if$
 }
 
-FUNCTION {cite.name.font.apply}
-{
-  word.space * bbl.etal
-  emphasize
-  *
+%% ------------------------------------------------------------------
+%% Citation labels in the style of alpha.bst (jalpha.bst for Japanese
+%% names): see the comment at the top of this file.
+%% ------------------------------------------------------------------
+
+INTEGERS { et.al.char.used }
+
+FUNCTION {initialize.et.al.char.used}
+{ #0 'et.al.char.used :=
+}
+
+EXECUTE {initialize.et.al.char.used}
+
+%% pBibTeX writes characters outside JIS X 0208 (accented Latin letters
+%% and some kanji) as ^^xx byte sequences.  text.prefix$ and the name
+%% abbreviation of format.name$ see such a sequence as several characters
+%% and may cut it in half, which gives broken TeX in the label.  The
+%% helpers below count one UTF-8 sequence, one kanji, or one {\...}
+%% special character as a single character.  They work on u.str.
+
+STRINGS { u.str u.chr u.out }
+
+INTEGERS { u.pos u.end u.cnt u.depth u.level u.start u.code }
+
+% pos -> byte length of the (possibly multi-byte kanji) character at pos
+FUNCTION {char.len}
+{ u.str swap$ #1 substring$
+  duplicate$ is.kanji.str$
+    { text.length$ }
+    { pop$ #1 }
+  if$
+}
+
+% length of the character unit starting at u.pos
+FUNCTION {unit.length}
+{ u.str u.pos #2 substring$ "^^" =
+    { u.str u.pos #2 + #1 substring$ 'u.chr :=
+      u.chr "f" =
+        { #16 }
+        { u.chr "e" =
+            { #12 }
+            { u.chr "c" =  u.chr "d" =  or
+                { #8 }
+                { #4 }
+              if$
+            }
+          if$
+        }
+      if$
+    }
+    { u.str u.pos #2 substring$ "{\" =
+        { #1 'u.depth :=
+          u.pos #1 + 'u.end :=
+            { u.depth #0 >  u.str u.end #1 substring$ "" = not  and }
+            { u.str u.end #1 substring$ 'u.chr :=
+              u.chr "{" =
+                { u.depth #1 + 'u.depth := }
+                { u.chr "}" =
+                    { u.depth #1 - 'u.depth := }
+                    'skip$
+                  if$
+                }
+              if$
+              u.end u.end char.len + 'u.end :=
+            }
+          while$
+          u.end u.pos -
+        }
+        { u.pos char.len }
+      if$
+    }
+  if$
+}
+
+% string -> 1 if it contains a ^^xx sequence
+FUNCTION {has.hat.hat}
+{ 'u.str :=
+  #0 'u.code :=
+  #1 'u.pos :=
+    { u.code #0 =  u.str u.pos #1 substring$ "" = not  and }
+    { u.str u.pos #2 substring$ "^^" =
+        { #1 'u.code := }
+        { u.pos u.pos char.len + 'u.pos := }
+      if$
+    }
+  while$
+  u.code
+}
+
+% string n -> first n characters (braces do not count, as in text.prefix$)
+FUNCTION {unit.text.prefix}
+{ 'u.cnt :=
+  'u.str :=
+  #1 'u.pos :=
+  #0 'u.level :=
+    { u.cnt #0 >  u.str u.pos #1 substring$ "" = not  and }
+    { u.str u.pos #1 substring$ 'u.chr :=
+      u.chr "{" =  u.str u.pos #2 substring$ "{\" = not  and
+        { u.level #1 + 'u.level :=
+          u.pos #1 + 'u.pos :=
+        }
+        { u.chr "}" =
+            { u.level #1 - 'u.level :=
+              u.pos #1 + 'u.pos :=
+            }
+            { u.pos unit.length + 'u.pos :=
+              u.cnt #1 - 'u.cnt :=
+            }
+          if$
+        }
+      if$
+    }
+  while$
+  u.str #1 u.pos #1 - substring$
+    { u.level #0 > }
+    { "}" *
+      u.level #1 - 'u.level :=
+    }
+  while$
+}
+
+% string -> number of characters (braces do not count, as in text.length$)
+FUNCTION {unit.text.length}
+{ 'u.str :=
+  #0 'u.cnt :=
+  #1 'u.pos :=
+    { u.str u.pos #1 substring$ "" = not }
+    { u.str u.pos #1 substring$ 'u.chr :=
+      u.chr "{" =  u.str u.pos #2 substring$ "{\" = not  and
+      u.chr "}" =  or
+        { u.pos #1 + 'u.pos := }
+        { u.pos unit.length + 'u.pos :=
+          u.cnt #1 + 'u.cnt :=
+        }
+      if$
+    }
+  while$
+  u.cnt
+}
+
+% text.prefix$ / text.length$, unless the string contains ^^xx
+FUNCTION {safe.text.prefix}
+{ 'u.cnt :=
+  duplicate$ has.hat.hat
+    { u.cnt unit.text.prefix }
+    { u.cnt text.prefix$ }
+  if$
+}
+
+FUNCTION {safe.text.length}
+{ duplicate$ has.hat.hat
+    { unit.text.length }
+    { text.length$ }
+  if$
+}
+
+% width$ of a label, estimating a ^^xx-encoded character as "O" and a
+% kanji as "M" (width$ itself overestimates both)
+FUNCTION {label.width}
+{ 'u.str :=
+  "" 'u.out :=
+  #1 'u.pos :=
+    { u.str u.pos #1 substring$ "" = not }
+    { unit.length 'u.cnt :=
+      u.str u.pos u.cnt substring$ 'u.chr :=
+      u.chr #1 #2 substring$ "^^" =
+        { u.out "O" * 'u.out := }
+        { u.chr is.kanji.str$
+            { u.out "M" * 'u.out := }
+            { u.out u.chr * 'u.out := }
+          if$
+        }
+      if$
+      u.pos u.cnt + 'u.pos :=
+    }
+  while$
+  u.out width$
+}
+
+% one-character string -> 1 if it is [A-Za-z0-9]
+FUNCTION {chr.is.alnum}
+{ chr.to.int$ 'u.code :=
+  u.code "a" chr.to.int$ < not  u.code "z" chr.to.int$ > not  and
+  u.code "A" chr.to.int$ < not  u.code "Z" chr.to.int$ > not  and
+  or
+  u.code "0" chr.to.int$ < not  u.code "9" chr.to.int$ > not  and
+  or
+}
+
+% "von Last" -> first character of each token (as "{v{}}{l{}}" does)
+FUNCTION {hat.initials}
+{ 'u.str :=
+  "" 'u.out :=
+  #1 'u.pos :=
+  #1 'u.start :=
+  #0 'u.level :=
+    { u.str u.pos #1 substring$ "" = not }
+    { u.str u.pos #1 substring$ 'u.chr :=
+      u.chr "{" =  u.str u.pos #2 substring$ "{\" = not  and
+        { u.level #1 + 'u.level :=
+          u.pos #1 + 'u.pos :=
+        }
+        { u.chr "}" =
+            { u.level #1 - 'u.level :=
+              u.pos #1 + 'u.pos :=
+            }
+            { u.level #1 <
+              u.chr " " =  u.chr "~" =  or  u.chr "-" =  or
+              and
+                { #1 'u.start :=
+                  u.pos #1 + 'u.pos :=
+                }
+                { unit.length 'u.cnt :=
+                  u.start
+                    { u.cnt #1 >
+                        { #1 }
+                        { u.chr chr.is.alnum }
+                      if$
+                        { u.out  u.str u.pos u.cnt substring$  * 'u.out :=
+                          #0 'u.start :=
+                        }
+                        'skip$
+                      if$
+                    }
+                    'skip$
+                  if$
+                  u.pos u.cnt + 'u.pos :=
+                }
+              if$
+            }
+          if$
+        }
+      if$
+    }
+  while$
+  u.out
+}
+
+% string -> its last token (separated by a space or tie at brace level 0)
+FUNCTION {last.token}
+{ 'u.str :=
+  #1 'u.pos :=
+  #1 'u.end :=
+  #0 'u.level :=
+    { u.str u.pos #1 substring$ "" = not }
+    { u.str u.pos #1 substring$ 'u.chr :=
+      u.chr "{" =
+        { u.level #1 + 'u.level := }
+        'skip$
+      if$
+      u.chr "}" =
+        { u.level #1 - 'u.level := }
+        'skip$
+      if$
+      u.level #1 <  u.chr " " =  u.chr "~" =  or  and
+        { u.pos #1 + 'u.end := }
+        'skip$
+      if$
+      u.pos u.pos char.len + 'u.pos :=
+    }
+  while$
+  u.str u.end global.max$ substring$
+}
+
+% 1 if pBibTeX took a capitalised non-ASCII given name of name nameptr
+% (e.g. "Omer M. Aksoy" with O-umlaut, read as ^^c3^^96mer whose first
+% letter "c" looks lower case) for a "von" part
+FUNCTION {von.misparsed}
+{ s nameptr "{vv}" format.name$ #1 #2 substring$ "^^" =
+}
+
+% s nameptr -> last name of that name, repairing such a misparse by
+% keeping only the final token (as for an ordinary "First Last" name)
+FUNCTION {label.last.name}
+{ von.misparsed
+    { s nameptr "{ll}" format.name$ last.token }
+    { s nameptr "{ll}" format.name$ }
+  if$
+}
+
+% s nameptr -> initials of the von and last parts of that name
+FUNCTION {label.name.initials}
+{ von.misparsed
+    { label.last.name hat.initials }
+    { s nameptr "{vv }{ll}" format.name$
+      duplicate$ has.hat.hat
+        { hat.initials }
+        { pop$  s nameptr "{v{}}{l{}}" format.name$ }
+      if$
+    }
+  if$
 }
 
 FUNCTION {format.lab.names}
 { 's :=
-  "" 't :=
-  #1 'nameptr :=
-  format.name.apply
-  s num.names$ duplicate$
-  #2 >
-    { pop$
-      cite.name.font.apply
-    }{
-      #2 <
+  s #1 "{ff }{vv }{ll}{ jj}" format.name$ is.kanji.str$
+    { % Japanese first author (jalpha.bst): first two characters of the
+      % family name.  "Family Given" puts the family name in {ff}; it
+      % lands in {vv} when it starts with a ^^xx sequence (e.g. a kanji
+      % outside JIS X 0208), and in {ll} for a braced {Family Given}.
+      s #1 "{ff}{vv}" format.name$
+      duplicate$ empty$
+        { pop$  s #1 "{ll}" format.name$ }
         'skip$
-        {
-          s #2 "{ff }{vv }{ll}{ jj}" format.name$ "others" =
-            {
-              cite.name.font.apply
-            }{
-              bbl.and space.word *
-              s #2 "{vv~}{ll}" format.name$
-              cite.name.font
-              *
+      if$
+      #2 unit.text.prefix
+    }
+    { s num.names$ 'numnames :=
+      numnames #1 >
+        { numnames #4 >
+            { #3 'namesleft := }
+            { numnames 'namesleft := }
+          if$
+          #1 'nameptr :=
+          ""
+            { namesleft #0 > }
+            { nameptr numnames =
+                { s nameptr "{ff }{vv }{ll}{ jj}" format.name$ "others" =
+                    { "{\etalchar{+}}" *
+                      #1 'et.al.char.used :=
+                    }
+                    { label.name.initials * }
+                  if$
+                }
+                { label.name.initials * }
+              if$
+              nameptr #1 + 'nameptr :=
+              namesleft #1 - 'namesleft :=
             }
+          while$
+          numnames #4 >
+            { "{\etalchar{+}}" *
+              #1 'et.al.char.used :=
+            }
+            'skip$
+          if$
+        }
+        { #1 'nameptr :=
+          label.name.initials
+          duplicate$ safe.text.length #2 <
+            { pop$  label.last.name #3 safe.text.prefix }
+            'skip$
           if$
         }
       if$
@@ -3114,8 +3405,8 @@ FUNCTION {format.lab.names}
 FUNCTION {author.key.label}
 { author empty$
     { key empty$
-        { cite$ #1 #3 substring$ }
-        'key
+        { cite$ #3 safe.text.prefix }
+        { key #3 safe.text.prefix }
       if$
     }
     { author format.lab.names }
@@ -3126,8 +3417,8 @@ FUNCTION {author.editor.key.label}
 { author empty$
     { editor empty$
         { key empty$
-            { cite$ #1 #3 substring$ }
-            'key
+            { cite$ #3 safe.text.prefix }
+            { key #3 safe.text.prefix }
           if$
         }
         { editor format.lab.names }
@@ -3137,45 +3428,58 @@ FUNCTION {author.editor.key.label}
   if$
 }
 
-FUNCTION {editor.key.label}
+FUNCTION {author.key.organization.label}
+{ author empty$
+    { key empty$
+        { organization empty$
+            { cite$ #3 safe.text.prefix }
+            { "The " #4 organization chop.word #3 safe.text.prefix }
+          if$
+        }
+        { key #3 safe.text.prefix }
+      if$
+    }
+    { author format.lab.names }
+  if$
+}
+
+FUNCTION {editor.key.organization.label}
 { editor empty$
     { key empty$
-        { cite$ #1 #3 substring$ }
-        'key
+        { organization empty$
+            { cite$ #3 safe.text.prefix }
+            { "The " #4 organization chop.word #3 safe.text.prefix }
+          if$
+        }
+        { key #3 safe.text.prefix }
       if$
     }
     { editor format.lab.names }
   if$
 }
 
-FUNCTION {calc.short.authors}
+FUNCTION {calc.label}
 { type$ "book" =
   type$ "inbook" =
   or
     'author.editor.key.label
     { type$ "proceedings" =
-        'editor.key.label
-        'author.key.label
+        'editor.key.organization.label
+        { type$ "manual" =
+            'author.key.organization.label
+            'author.key.label
+          if$
+        }
       if$
     }
   if$
-  'short.list :=
-}
-
-FUNCTION {calc.label}
-{
-  calc.short.authors
-  short.list
-  year duplicate$ empty$
-  short.list key field.or.null = or
-    {
-      pop$ ""
-    }{
-      control.year #0 > { purify$ #-1 #4 substring$ } 'skip$ if$
-    }
-  if$
-  "(" swap$ *
-  * 'label :=
+  duplicate$
+  year field.or.null purify$ #-1 #2 substring$
+  *
+  'label :=
+  year field.or.null purify$ #-1 #4 substring$
+  *
+  sortify 'sort.label :=
 }
 
 FUNCTION {sort.format.names}
@@ -3185,25 +3489,13 @@ FUNCTION {sort.format.names}
   s num.names$ 'numnames :=
   numnames 'namesleft :=
     { namesleft #0 > }
-    { s nameptr
-      "{ll{ }}"
-      control.author.initials {
-        "{  f{ }}"  *
-      }{
-        "{  ff{ }}" *
-      } if$
-      "{  jj{ }}" *
-      format.name$ 't :=
-      nameptr #1 >
-        {
-          "   "  *
-          namesleft #1 = t "others" = and
-            { "zzzzz" * }
-            {
-              t sortify *
-            }
-          if$
-        }
+    { nameptr #1 >
+        { "   " * }
+        'skip$
+      if$
+      s nameptr "{vv{ } }{ll{ }}{  ff{ }}{  jj{ }}" format.name$ 't :=
+      nameptr numnames = t "others" = and
+        { "et al" * }
         { t sortify * }
       if$
       nameptr #1 + 'nameptr :=
@@ -3253,50 +3545,69 @@ FUNCTION {author.editor.sort}
   if$
 }
 
-FUNCTION {year.sort.key}
-{
-  year
+FUNCTION {author.organization.sort}
+{ author empty$
+    { organization empty$
+        { key empty$
+            { "to sort, need author, organization, or key in " cite$ * warning$
+              ""
+            }
+            { key sortify }
+          if$
+        }
+        { "The " #4 organization chop.word sortify }
+      if$
+    }
+    { author sort.format.names }
+  if$
 }
 
-FUNCTION {editor.sort}
+FUNCTION {editor.organization.sort}
 { editor empty$
-    { key empty$
-        { "to sort, need editor or key in " cite$ * warning$
-          ""
+    { organization empty$
+        { key empty$
+            { "to sort, need editor, organization, or key in " cite$ * warning$
+              ""
+            }
+            { key sortify }
+          if$
         }
-        { key sortify }
+        { "The " #4 organization chop.word sortify }
       if$
     }
     { editor sort.format.names }
   if$
 }
 
-INTEGERS { seq.num }
-
-FUNCTION {init.seq}
-{ #0 'seq.num :=}
-
-EXECUTE {init.seq}
-
-FUNCTION {int.to.fix}
-{ "000000000" swap$ int.to.str$ *
-  #-1 #10 substring$
-}
-
+% sort by label, then author, year and title (as alpha.bst)
 FUNCTION {label.presort}
-{
-  calc.label
-  label sortify
-  "    "
-  *
-  seq.num #1 + 'seq.num :=
-  seq.num  int.to.fix
-  'sort.label :=
+{ calc.label
   sort.label
+  "    "
+  *
+  type$ "book" =
+  type$ "inbook" =
+  or
+    'author.editor.sort
+    { type$ "proceedings" =
+        'editor.organization.sort
+        { type$ "manual" =
+            'author.organization.sort
+            'author.sort
+          if$
+        }
+      if$
+    }
+  if$
   *
   "    "
   *
-  title field.or.null sort.format.title
+  year field.or.null sortify
+  *
+  "    "
+  *
+  title field.or.null
+  sort.format.title
   *
   #1 entry.max$ substring$
   'sort.key$ :=
@@ -3310,29 +3621,29 @@ ITERATE {presort.pass}
 
 SORT
 
-STRINGS { last.label next.extra }
+STRINGS { longest.label last.sort.label next.extra }
 
-INTEGERS { last.extra.num number.label }
+INTEGERS { longest.label.width last.extra.num }
 
-FUNCTION {initialize.extra.label.stuff}
-{ #0 int.to.chr$ 'last.label :=
+FUNCTION {initialize.longest.label}
+{ "" 'longest.label :=
+  #0 int.to.chr$ 'last.sort.label :=
   "" 'next.extra :=
+  #0 'longest.label.width :=
   #0 'last.extra.num :=
-  #0 'number.label :=
 }
 
+% entries with the same label prefix and year get a, b, c, ...
 FUNCTION {label.forward}
-{
-  last.label label =
+{ last.sort.label sort.label =
     { last.extra.num #1 + 'last.extra.num :=
       last.extra.num int.to.chr$ 'extra.label :=
     }
     { "a" chr.to.int$ 'last.extra.num :=
       "" 'extra.label :=
-      label 'last.label :=
+      sort.label 'last.sort.label :=
     }
   if$
-  number.label #1 + 'number.label :=
 }
 
 FUNCTION {label.reverse}
@@ -3340,17 +3651,17 @@ FUNCTION {label.reverse}
     { "a" 'extra.label := }
     'skip$
   if$
-  extra.label 'next.extra :=
-  extra.label
-  duplicate$ empty$
-    'skip$
-    { "{\natexlab{" swap$ * "}}" * }
-  if$
-  'extra.label :=
   label extra.label * 'label :=
+  label label.width longest.label.width >
+    { label 'longest.label :=
+      label label.width 'longest.label.width :=
+    }
+    'skip$
+  if$
+  extra.label 'next.extra :=
 }
 
-EXECUTE {initialize.extra.label.stuff}
+EXECUTE {initialize.longest.label}
 
 FUNCTION {forward.pass}
 { type$ "control" = 'control.forward 'label.forward if$
@@ -3363,29 +3674,6 @@ FUNCTION {reverse.pass}
 }
 
 REVERSE {reverse.pass}
-
-FUNCTION {sortkey.sort}
-{ sort.label
-  "    "
-  *
-  year.sort.key
-  field.or.null sortify
-  *
-  "    "
-  *
-  title field.or.null sort.format.title
-  *
-  #1 entry.max$ substring$
-  'sort.key$ :=
-}
-
-FUNCTION {bib.sort.pass}
-{ type$ "control" = 'control.sort 'sortkey.sort if$
-}
-
-ITERATE {bib.sort.pass}
-
-SORT
 
 FUNCTION {init.bib.eprint}
 {
@@ -3497,12 +3785,16 @@ FUNCTION {begin.bib}
 {
   id.bst diagn.cmntlog
   control.bib
+  et.al.char.used
+    { "\providecommand \etalchar [1]{$^{#1}$}%" write$ newline$ }
+    'skip$
+  if$
   preamble$ empty$
     'skip$
     { preamble$ write$ newline$ }
   if$
   "\begin{thebibliography}{"
-  number.label int.to.str$
+  longest.label
   * "}%" *
   write$ newline$
   init.bib
